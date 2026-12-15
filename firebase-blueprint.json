@@ -1,0 +1,582 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Member display profile for an authenticated Eduve user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "ward": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "ward", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated private contact details (PII) for a member.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phoneNumber": { "type": "string", "minLength": 9, "maxLength": 16, "pattern": "^[+]?[0-9]{9,15}$" },
+        "defaultAddress": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized campaign administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "CampaignEvent": {
+      "title": "CampaignEvent",
+      "description": "Community event or duvet drive with optional photo controlled by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "ward": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "venue": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "eventDateIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "timeLabel": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "summary": { "type": "string", "minLength": 10, "maxLength": 500 },
+        "duvetAllocation": { "type": "number" },
+        "status": { "type": "string", "enum": ["upcoming", "live", "completed"] },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "showImage": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "ward", "venue", "eventDateIso", "timeLabel", "summary", "duvetAllocation", "status", "showImage", "createdAt", "updatedAt"]
+    },
+    "DuvetProduct": {
+      "title": "DuvetProduct",
+      "description": "Duvet product available in the store or contributed in good faith by a member.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "subtitle": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "category": { "type": "string", "enum": ["Thermal Heavy", "All-Season", "Organic Cotton", "Community Relief"] },
+        "sizeLabel": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "togRating": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "priceKes": { "type": "number" },
+        "stockCount": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "showImage": { "type": "boolean" },
+        "fabricNote": { "type": "string", "maxLength": 180 },
+        "communityMatch": { "type": "boolean" },
+        "isUserContribution": { "type": "boolean" },
+        "contributorName": { "type": "string", "maxLength": 100 },
+        "contributorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "subtitle", "category", "sizeLabel", "togRating", "priceKes", "stockCount", "imageUrl", "showImage", "createdAt", "updatedAt"]
+    },
+    "DuvetContribution": {
+      "title": "DuvetContribution",
+      "description": "Good-faith duvet donation logged by a supporter or community member.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "donorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "donorPhone": { "type": "string", "minLength": 9, "maxLength": 16, "pattern": "^[+]?[0-9]{9,15}$" },
+        "ward": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "duvetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "duvetName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "quantity": { "type": "number" },
+        "message": { "type": "string", "maxLength": 300 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "donorName", "donorPhone", "ward", "duvetId", "duvetName", "quantity", "createdAt", "updatedAt"]
+    },
+    "PhoneSubscription": {
+      "title": "PhoneSubscription",
+      "description": "Citizen phone number subscription for event alerts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phoneNumber": { "type": "string", "minLength": 9, "maxLength": 16, "pattern": "^[+]?[0-9]{9,15}$" },
+        "ward": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "eventIds": { "type": "array" },
+        "channel": { "type": "string", "enum": ["sms", "whatsapp", "both"] },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fullName", "phoneNumber", "ward", "eventIds", "channel", "status", "createdAt", "updatedAt"]
+    },
+    "DuvetOrder": {
+      "title": "DuvetOrder",
+      "description": "Purchase order for Eduve duvets.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "phoneNumber": { "type": "string", "minLength": 9, "maxLength": 16, "pattern": "^[+]?[0-9]{9,15}$" },
+        "deliveryWard": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "deliveryAddress": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "itemIds": { "type": "array" },
+        "itemSummary": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "itemCount": { "type": "number" },
+        "totalKes": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["mpesa", "cod"] },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "dispatched", "delivered", "cancelled"] },
+        "deliveryRider": { "type": "string", "maxLength": 120 },
+        "deliveryNote": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "orderNumber", "customerName", "phoneNumber", "deliveryWard", "deliveryAddress", "itemIds", "itemSummary", "itemCount", "totalKes", "paymentMethod", "status", "createdAt", "updatedAt"]
+    },
+    "AidApplication": {
+      "title": "AidApplication",
+      "description": "Application for free duvets on behalf of a vulnerable family with verified evidence.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "applicantName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "applicantEmail": { "type": "string", "maxLength": 160 },
+        "applicantPhone": { "type": "string", "minLength": 9, "maxLength": 16, "pattern": "^[+]?[0-9]{9,15}$" },
+        "familyHeadName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "ward": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "villageOrEstate": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "householdSize": { "type": "number" },
+        "vulnerabilityCategory": { "type": "string", "enum": ["elderly", "single_parent", "disability", "flood_displaced", "orphan_care"] },
+        "situationSummary": { "type": "string", "minLength": 20, "maxLength": 1200 },
+        "evidenceUrl": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "evidenceDocumentType": { "type": "string", "enum": ["household_photo", "chief_letter", "clinic_or_school_note"] },
+        "evidenceCaption": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "idCardUrl": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "birthCertsUrl": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "elderName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "elderPhone": { "type": "string", "minLength": 9, "maxLength": 16, "pattern": "^[+]?[0-9]{9,15}$" },
+        "duvetQuantityRequested": { "type": "number" },
+        "status": { "type": "string", "enum": ["submitted", "under_review", "approved", "dispatched", "declined"] },
+        "reviewNote": { "type": "string", "maxLength": 400 },
+        "approvalSentNote": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "applicantName", "applicantPhone", "familyHeadName", "ward", "villageOrEstate", "householdSize", "vulnerabilityCategory", "situationSummary", "evidenceUrl", "evidenceDocumentType", "evidenceCaption", "duvetQuantityRequested", "status", "createdAt", "updatedAt"]
+    },
+    "SiteNotification": {
+      "title": "SiteNotification",
+      "description": "Public real-time site and admin activity announcement shown in the live ticker.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "message": { "type": "string", "minLength": 4, "maxLength": 220 },
+        "kind": { "type": "string", "enum": ["event", "duvet", "price", "subscription", "application", "member", "order", "issue"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "message", "kind", "createdAt"]
+    },
+    "KisiiNewsItem": {
+      "title": "KisiiNewsItem",
+      "description": "Local Kisii community and development news article with full story and extensive external links.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Community", "Development", "Education & Bursary", "County Assembly", "Agriculture & Trade", "Civic Outreach"] },
+        "summary": { "type": "string", "minLength": 10, "maxLength": 400 },
+        "content": { "type": "string", "minLength": 20, "maxLength": 5000 },
+        "sourceLabel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "externalLinks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string" },
+              "url": { "type": "string" }
+            },
+            "required": ["label", "url"]
+          }
+        },
+        "timeAgoText": { "type": "string", "maxLength": 40 },
+        "featured": { "type": "boolean" },
+        "likeCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "summary", "content", "sourceLabel", "createdAt", "updatedAt"]
+    },
+    "AreaButton": {
+      "title": "AreaButton",
+      "description": "Admin-managed village area calculator button for filtering events.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "filterValue": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "order": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "label", "filterValue", "order", "active", "createdAt", "updatedAt"]
+    },
+    "VillageOption": {
+      "title": "VillageOption",
+      "description": "Admin-managed village or ward option shown in dropdown selectors.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "order": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "order", "active", "createdAt", "updatedAt"]
+    },
+    "EventTypeOption": {
+      "title": "EventTypeOption",
+      "description": "Admin-managed event type filter button and event category option.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "legacyKey": { "type": "string", "maxLength": 80 },
+        "order": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "order", "active", "createdAt", "updatedAt"]
+    },
+    "SubscribeFormConfig": {
+      "title": "SubscribeFormConfig",
+      "description": "Admin-editable labels, placeholders, and details for the Subscribe form.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "headingTop": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "headingHighlight": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subtitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "nameLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "namePlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "emailLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "emailPlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phoneLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phonePlaceholder": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "villageLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reachPrompt": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "smsLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "whatsappLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "eventsLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "submitLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "successTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "successSignature": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "headingTop", "headingHighlight", "subtitle",
+        "nameLabel", "namePlaceholder", "emailLabel", "emailPlaceholder",
+        "phoneLabel", "phonePlaceholder", "villageLabel", "reachPrompt",
+        "smsLabel", "whatsappLabel", "eventsLabel", "submitLabel",
+        "successTitle", "successSignature", "updatedAt"
+      ]
+    },
+    "MainSiteContent": {
+      "title": "MainSiteContent",
+      "description": "Admin-editable copy for Hero, Duvet Store, and Our Story sections on the main website.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "heroEyebrow": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "heroLeader": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "heroRegion": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "heroTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "heroSubtitle": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "heroSubscribeLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "heroAidLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "storeEyebrow": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "storeTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "storeSubtitle": { "type": "string", "minLength": 1, "maxLength": 360 },
+        "storyEyebrow": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "storyTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "storyBody": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "integrityTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "integrityBody": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "step1Title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "step1Body": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "step2Title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "step2Body": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "step3Title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "step3Body": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "heroEyebrow", "heroLeader", "heroRegion", "heroTitle", "heroSubtitle",
+        "heroSubscribeLabel", "heroAidLabel", "storeEyebrow", "storeTitle", "storeSubtitle",
+        "storyEyebrow", "storyTitle", "storyBody", "integrityTitle", "integrityBody",
+        "step1Title", "step1Body", "step2Title", "step2Body", "step3Title", "step3Body", "updatedAt"
+      ]
+    },
+    "ContactIssue": {
+      "title": "ContactIssue",
+      "description": "User-submitted issue, complaint, or support request recorded from the Contact Us page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phoneNumber": { "type": "string", "minLength": 9, "maxLength": 16, "pattern": "^[+]?[0-9]{9,15}$" },
+        "ward": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "issueCategory": { "type": "string", "enum": ["Order & Delivery Issue", "Free Duvet Application", "Event & SMS Alerts", "Website Bug", "General Inquiry"] },
+        "referenceCode": { "type": "string", "maxLength": 60 },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "fullName", "email", "phoneNumber", "ward", "issueCategory", "subject", "description", "status", "createdAt", "updatedAt"]
+    },
+    "PollVote": {
+      "title": "PollVote",
+      "description": "User poll response for Will you vote for Anthony 2027 Eduve.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "choice": { "type": "string", "enum": ["yes", "no"] },
+        "voterName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "choice", "createdAt"]
+    },
+    "AdminCredential": {
+      "title": "AdminCredential",
+      "description": "Encrypted and scrypt-hashed administrator login credentials stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "usernameMode": { "type": "string", "enum": ["any", "custom"] },
+        "encryptedUsername": { "type": "string", "minLength": 10, "maxLength": 500 },
+        "encryptedPassword": { "type": "string", "minLength": 10, "maxLength": 500 },
+        "usernameHash": { "type": "string", "minLength": 4, "maxLength": 300 },
+        "passwordHash": { "type": "string", "minLength": 20, "maxLength": 300 },
+        "encryptionCipher": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "updatedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "usernameMode", "encryptedUsername", "encryptedPassword",
+        "usernameHash", "passwordHash", "encryptionCipher", "createdAt", "updatedAt"
+      ]
+    },
+    "NewsAppearanceConfig": {
+      "title": "NewsAppearanceConfig",
+      "description": "Admin-managed Eduve News card appearance settings and forced trending story selection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cardLayout": { "type": "string", "enum": ["grid", "compact", "editorial"] },
+        "cardCorners": { "type": "string", "enum": ["soft", "rounded", "sharp"] },
+        "showImages": { "type": "boolean" },
+        "showCategoryBadge": { "type": "boolean" },
+        "showSourceLabel": { "type": "boolean" },
+        "showTimeTag": { "type": "boolean" },
+        "accentHex": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "forcedTrendingNewsId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "cardLayout", "cardCorners", "showImages", "showCategoryBadge",
+        "showSourceLabel", "showTimeTag", "accentHex", "forcedTrendingNewsId", "updatedAt"
+      ]
+    },
+    "AidFormConfig": {
+      "title": "AidFormConfig",
+      "description": "Admin-editable headings, labels, placeholders, and button text for the Free Duvet Application form.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["aidForm"] },
+        "formTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nameLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "namePlaceholder": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phoneLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phonePlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "familyHeadLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "familyHeadPlaceholder": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "wardLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "villageLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "villagePlaceholder": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "householdSizeLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "duvetsNeededLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "elderSectionTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "elderNameLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "elderNamePlaceholder": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "elderPhoneLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "elderPhonePlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "categoryLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "summaryLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "summaryPlaceholder": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "docsSectionTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "idCardUploadTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "birthCertsUploadTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "proofTypeLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "proofCaptionLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "proofCaptionPlaceholder": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "proofUploadTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "submitButtonLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "signInButtonLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "formTitle", "nameLabel", "namePlaceholder", "phoneLabel", "phonePlaceholder",
+        "familyHeadLabel", "familyHeadPlaceholder", "wardLabel", "villageLabel", "villagePlaceholder",
+        "householdSizeLabel", "duvetsNeededLabel", "elderSectionTitle", "elderNameLabel", "elderNamePlaceholder",
+        "elderPhoneLabel", "elderPhonePlaceholder", "categoryLabel", "summaryLabel", "summaryPlaceholder",
+        "docsSectionTitle", "idCardUploadTitle", "birthCertsUploadTitle", "proofTypeLabel",
+        "proofCaptionLabel", "proofCaptionPlaceholder", "proofUploadTitle",
+        "submitButtonLabel", "signInButtonLabel", "updatedAt"
+      ]
+    },
+    "GiftFormConfig": {
+      "title": "GiftFormConfig",
+      "description": "Admin-editable headings, labels, placeholders, and button text for the Gift Neighbour form.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["giftForm"] },
+        "badgeText": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "formTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nameLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "namePlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phoneLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phonePlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "wardLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "qtyLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "duvetNameLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "duvetNamePlaceholder": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "sizeLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "warmthLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoUploadLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "noteLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "notePlaceholder": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "submitButtonLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "signInButtonLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "badgeText", "formTitle", "nameLabel", "namePlaceholder",
+        "phoneLabel", "phonePlaceholder", "wardLabel", "qtyLabel",
+        "duvetNameLabel", "duvetNamePlaceholder", "sizeLabel", "warmthLabel",
+        "photoUploadLabel", "noteLabel", "notePlaceholder",
+        "submitButtonLabel", "signInButtonLabel", "updatedAt"
+      ]
+    },
+    "ContactFormConfig": {
+      "title": "ContactFormConfig",
+      "description": "Admin-editable headings, labels, placeholders, and button text for the Contact Us Issue form.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["contactForm"] },
+        "bannerTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "bannerSubtitle": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "formTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "formSubtitle": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "nameLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "namePlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phoneLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phonePlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "emailLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "emailPlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "wardLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "categoryLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "refLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "refPlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "subjectLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "subjectPlaceholder": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "descriptionLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "descriptionPlaceholder": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "submitButtonLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "bannerTitle", "bannerSubtitle", "formTitle", "formSubtitle",
+        "nameLabel", "namePlaceholder", "phoneLabel", "phonePlaceholder",
+        "emailLabel", "emailPlaceholder", "wardLabel", "categoryLabel",
+        "refLabel", "refPlaceholder", "subjectLabel", "subjectPlaceholder",
+        "descriptionLabel", "descriptionPlaceholder", "submitButtonLabel", "updatedAt"
+      ]
+    },
+    "CheckoutFormConfig": {
+      "title": "CheckoutFormConfig",
+      "description": "Admin-editable headings, labels, placeholders, and button text for the Duvet Order Checkout form.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["checkoutForm"] },
+        "drawerTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "formTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nameLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "namePlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phoneLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phonePlaceholder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "wardLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "addressLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "addressPlaceholder": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "paymentPrompt": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mpesaLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "codLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "submitButtonLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "signInButtonLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "drawerTitle", "formTitle", "nameLabel", "namePlaceholder",
+        "phoneLabel", "phonePlaceholder", "wardLabel", "addressLabel", "addressPlaceholder",
+        "paymentPrompt", "mpesaLabel", "codLabel", "submitButtonLabel", "signInButtonLabel", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Member display profiles." },
+    "/users/{userId}/private/{docId}": { "schema": { "$ref": "#/entities/UserPrivateInfo" }, "description": "Isolated PII contact details." },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Authorized campaign administrators." },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/CampaignEvent" }, "description": "Community events with optional admin-controlled photos." },
+    "/duvets/{duvetId}": { "schema": { "$ref": "#/entities/DuvetProduct" }, "description": "Store duvets and user-contributed good-faith duvets." },
+    "/contributions/{contributionId}": { "schema": { "$ref": "#/entities/DuvetContribution" }, "description": "Good-faith duvet contributions from supporters." },
+    "/subscriptions/{subscriptionId}": { "schema": { "$ref": "#/entities/PhoneSubscription" }, "description": "Citizen phone subscriptions for event reminders." },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/DuvetOrder" }, "description": "Duvet purchase orders." },
+    "/aidApplications/{applicationId}": { "schema": { "$ref": "#/entities/AidApplication" }, "description": "Free duvet aid applications with proof." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/SiteNotification" }, "description": "Public website and admin activity announcements." },
+    "/news/{newsId}": { "schema": { "$ref": "#/entities/KisiiNewsItem" }, "description": "Local Kisii news and community announcements." },
+    "/areaButtons/{areaId}": { "schema": { "$ref": "#/entities/AreaButton" }, "description": "Admin-managed village area calculator buttons." },
+    "/villages/{villageId}": { "schema": { "$ref": "#/entities/VillageOption" }, "description": "Admin-managed village dropdown options." },
+    "/eventTypes/{typeId}": { "schema": { "$ref": "#/entities/EventTypeOption" }, "description": "Admin-managed event type buttons and categories." },
+    "/siteSettings/{settingId}": { "schema": { "$ref": "#/entities/SubscribeFormConfig" }, "description": "Admin-editable Subscribe form text and labels." },
+    "/siteContent/{contentId}": { "schema": { "$ref": "#/entities/MainSiteContent" }, "description": "Admin-editable main website text and headings." },
+    "/contactIssues/{issueId}": { "schema": { "$ref": "#/entities/ContactIssue" }, "description": "User issues and support requests submitted via the Contact Us page." },
+    "/pollVotes/{voteId}": { "schema": { "$ref": "#/entities/PollVote" }, "description": "Responses to the Anthony 2027 Eduve yes/no community poll." },
+    "/adminCredentials/{credId}": { "schema": { "$ref": "#/entities/AdminCredential" }, "description": "Encrypted and scrypt-hashed admin username/password records." },
+    "/newsConfig/{configId}": { "schema": { "$ref": "#/entities/NewsAppearanceConfig" }, "description": "Admin-managed Eduve News card design and forced trending story settings." },
+    "/formConfigs/{formId}": { "schema": "Website form configurations (aidForm, giftForm, contactForm, checkoutForm).", "description": "Admin-editable headings, labels, placeholders, and submit text across all user forms." }
+  }
+}

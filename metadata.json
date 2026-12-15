@@ -1,0 +1,6 @@
+{
+  "name": "eduve",
+  "description": "Official civic outreach, event schedule, duvet storefront, and vulnerable family warmth aid portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

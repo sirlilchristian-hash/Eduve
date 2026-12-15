@@ -1,0 +1,997 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection test document for startup verification
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // =========================================================================
+    // Global Helper Primitives
+    // =========================================================================
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isOwner(ownerUid) {
+      return isSignedIn() && request.auth.uid == ownerUid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'sirlilchristian@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPhone(phone) {
+      return phone is string && phone.size() >= 9 && phone.size() <= 16 && phone.matches('^[+]?[0-9]{9,15}$');
+    }
+
+    match /users/{userId} {
+      function isValidUserProfile(data) {
+        return data.keys().hasAll(['uid', 'displayName', 'ward', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['uid', 'displayName', 'ward', 'photoUrl', 'createdAt', 'updatedAt'])
+          && isValidId(data.uid)
+          && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+          && data.ward is string && data.ward.size() >= 2 && data.ward.size() <= 80
+          && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'ward', 'photoUrl', 'updatedAt']);
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /private/{docId} {
+        function isValidUserPrivateInfo(data) {
+          return data.keys().hasAll(['ownerId', 'email', 'updatedAt'])
+            && data.keys().hasOnly(['ownerId', 'email', 'phoneNumber', 'defaultAddress', 'updatedAt'])
+            && isValidId(data.ownerId)
+            && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+            && (!('phoneNumber' in data) || isValidPhone(data.phoneNumber))
+            && (!('defaultAddress' in data) || (data.defaultAddress is string && data.defaultAddress.size() <= 240))
+            && data.updatedAt is timestamp;
+        }
+
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidUserPrivateInfo(incoming())
+          && incoming().ownerId == userId
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidUserPrivateInfo(incoming())
+          && (isOwner(userId) || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phoneNumber', 'defaultAddress', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /admins/{userId} {
+      function isValidAdminRecord(data) {
+        return data.keys().hasAll(['uid', 'email', 'createdAt'])
+          && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+          && isValidId(data.uid)
+          && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+          && data.createdAt is timestamp;
+      }
+
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && request.auth.token.email == 'sirlilchristian@gmail.com'
+        && isValidId(userId)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && request.auth.token.email == 'sirlilchristian@gmail.com' && isValidId(userId);
+    }
+
+    match /events/{eventId} {
+      function isValidCampaignEvent(data) {
+        return data.keys().hasAll([
+            'id', 'title', 'category', 'ward', 'venue', 'eventDateIso',
+            'timeLabel', 'summary', 'duvetAllocation', 'status', 'showImage',
+            'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'title', 'category', 'ward', 'venue', 'eventDateIso',
+            'timeLabel', 'summary', 'duvetAllocation', 'status', 'imageUrl',
+            'showImage', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.id)
+          && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+          && data.category is string && data.category.size() >= 2 && data.category.size() <= 80
+          && data.ward is string && data.ward.size() >= 2 && data.ward.size() <= 80
+          && data.venue is string && data.venue.size() >= 2 && data.venue.size() <= 140
+          && data.eventDateIso is string && data.eventDateIso.size() >= 10 && data.eventDateIso.size() <= 40
+          && data.timeLabel is string && data.timeLabel.size() >= 3 && data.timeLabel.size() <= 40
+          && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 500
+          && data.duvetAllocation is number && data.duvetAllocation >= 0 && data.duvetAllocation <= 50000
+          && data.status in ['upcoming', 'live', 'completed']
+          && data.showImage is bool
+          && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(eventId);
+      allow list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(eventId)
+        && isValidCampaignEvent(incoming())
+        && incoming().id == eventId
+        && incoming().updatedAt == request.time
+        && (resource == null
+          ? incoming().createdAt == request.time
+          : (incoming().id == existing().id && incoming().createdAt == existing().createdAt));
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    match /duvets/{duvetId} {
+      function isValidDuvetProduct(data) {
+        return data.keys().hasAll([
+            'id', 'name', 'subtitle', 'category', 'sizeLabel', 'togRating',
+            'priceKes', 'stockCount', 'imageUrl', 'showImage', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'name', 'subtitle', 'category', 'sizeLabel', 'togRating',
+            'priceKes', 'stockCount', 'imageUrl', 'showImage', 'fabricNote',
+            'communityMatch', 'isUserContribution', 'contributorName', 'contributorUid',
+            'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.id)
+          && data.name is string && data.name.size() >= 3 && data.name.size() <= 120
+          && data.subtitle is string && data.subtitle.size() >= 3 && data.subtitle.size() <= 180
+          && data.category in ['Thermal Heavy', 'All-Season', 'Organic Cotton', 'Community Relief']
+          && data.sizeLabel is string && data.sizeLabel.size() >= 2 && data.sizeLabel.size() <= 40
+          && data.togRating is string && data.togRating.size() >= 2 && data.togRating.size() <= 40
+          && data.priceKes is number && data.priceKes >= 0 && data.priceKes <= 200000
+          && data.stockCount is number && data.stockCount >= 0 && data.stockCount <= 100000
+          && data.imageUrl is string && data.imageUrl.size() <= 500
+          && data.showImage is bool
+          && (!('fabricNote' in data) || (data.fabricNote is string && data.fabricNote.size() <= 180))
+          && (!('communityMatch' in data) || data.communityMatch is bool)
+          && (!('isUserContribution' in data) || data.isUserContribution is bool)
+          && (!('contributorName' in data) || (data.contributorName is string && data.contributorName.size() <= 100))
+          && (!('contributorUid' in data) || isValidId(data.contributorUid))
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(duvetId);
+      allow list: if true;
+      allow create: if isValidId(duvetId)
+        && isValidDuvetProduct(incoming())
+        && incoming().id == duvetId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isVerifiedUser() && (
+              (
+                incoming().isUserContribution == true
+                && incoming().contributorUid == request.auth.uid
+                && incoming().priceKes == 0
+              ) || (
+                duvetId in [
+                  'duvet-crimson-royal',
+                  'duvet-cloud-hotelier',
+                  'duvet-highland-thermal',
+                  'duvet-savanna-organic',
+                  'duvet-nyambaria-relief',
+                  'duvet-gusii-heritage'
+                ]
+                && {
+                  'duvet-crimson-royal': 6800,
+                  'duvet-cloud-hotelier': 5900,
+                  'duvet-highland-thermal': 7400,
+                  'duvet-savanna-organic': 5400,
+                  'duvet-nyambaria-relief': 3800,
+                  'duvet-gusii-heritage': 3200
+                }[duvetId] == incoming().priceKes
+                && incoming().stockCount >= 1
+                && incoming().stockCount <= 250
+              )
+            )
+          )
+        );
+      allow update: if isValidId(duvetId)
+        && isValidDuvetProduct(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isVerifiedUser()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['stockCount', 'updatedAt'])
+            && incoming().stockCount > existing().stockCount
+            && incoming().stockCount <= existing().stockCount + 100
+          )
+        );
+      allow delete: if isAdmin() && isValidId(duvetId);
+    }
+
+    match /contributions/{contributionId} {
+      function isValidDuvetContribution(data) {
+        return data.keys().hasAll([
+            'ownerId', 'donorName', 'donorPhone', 'ward', 'duvetId',
+            'duvetName', 'quantity', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'ownerId', 'donorName', 'donorPhone', 'ward', 'duvetId',
+            'duvetName', 'quantity', 'message', 'imageUrl', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.ownerId)
+          && data.donorName is string && data.donorName.size() >= 2 && data.donorName.size() <= 100
+          && isValidPhone(data.donorPhone)
+          && data.ward is string && data.ward.size() >= 2 && data.ward.size() <= 80
+          && isValidId(data.duvetId)
+          && data.duvetName is string && data.duvetName.size() >= 2 && data.duvetName.size() <= 120
+          && data.quantity is number && data.quantity >= 1 && data.quantity <= 100
+          && (!('message' in data) || (data.message is string && data.message.size() <= 300))
+          && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(contributionId) && isSignedIn() && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(contributionId)
+        && isValidDuvetContribution(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(contributionId)
+        && isValidDuvetContribution(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(contributionId);
+    }
+
+    match /subscriptions/{subscriptionId} {
+      function isValidPhoneSubscription(data) {
+        return data.keys().hasAll([
+            'ownerId', 'fullName', 'phoneNumber', 'ward', 'eventIds',
+            'channel', 'status', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'ownerId', 'fullName', 'email', 'phoneNumber', 'ward', 'eventIds',
+            'channel', 'status', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.ownerId)
+          && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+          && (!('email' in data) || (data.email is string && data.email.size() >= 3 && data.email.size() <= 160))
+          && isValidPhone(data.phoneNumber)
+          && data.ward is string && data.ward.size() >= 2 && data.ward.size() <= 80
+          && data.eventIds is list && data.eventIds.size() >= 1 && data.eventIds.size() <= 20
+          && data.eventIds[0] is string && data.eventIds[0].size() <= 128
+          && data.channel in ['sms', 'whatsapp', 'both']
+          && data.status in ['active', 'paused']
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(subscriptionId) && (
+        (isSignedIn() && (isOwner(existing().ownerId) || isAdmin()))
+      );
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(subscriptionId)
+        && isValidPhoneSubscription(incoming())
+        && (
+          (isSignedIn() && incoming().ownerId == request.auth.uid) ||
+          (!isSignedIn() && incoming().ownerId.matches('^guest_[a-zA-Z0-9_-]+$'))
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(subscriptionId)
+        && isValidPhoneSubscription(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phoneNumber', 'ward', 'eventIds', 'channel', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(subscriptionId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /orders/{orderId} {
+      function isValidDuvetOrder(data) {
+        return data.keys().hasAll([
+            'ownerId', 'orderNumber', 'customerName', 'phoneNumber', 'deliveryWard',
+            'deliveryAddress', 'itemIds', 'itemSummary', 'itemCount', 'totalKes',
+            'paymentMethod', 'status', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'ownerId', 'orderNumber', 'customerName', 'customerEmail', 'phoneNumber', 'deliveryWard',
+            'deliveryAddress', 'itemIds', 'itemSummary', 'itemCount', 'totalKes',
+            'paymentMethod', 'status', 'deliveryRider', 'deliveryNote', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.ownerId)
+          && isValidId(data.orderNumber)
+          && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100
+          && (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 160))
+          && isValidPhone(data.phoneNumber)
+          && data.deliveryWard is string && data.deliveryWard.size() >= 2 && data.deliveryWard.size() <= 80
+          && data.deliveryAddress is string && data.deliveryAddress.size() >= 4 && data.deliveryAddress.size() <= 240
+          && data.itemIds is list && data.itemIds.size() >= 1 && data.itemIds.size() <= 10
+          && data.itemIds[0] is string && data.itemIds[0].size() <= 128
+          && data.itemSummary is string && data.itemSummary.size() >= 3 && data.itemSummary.size() <= 500
+          && data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 50
+          && data.totalKes is number && data.totalKes >= 0 && data.totalKes <= 1000000
+          && data.paymentMethod in ['mpesa', 'cod']
+          && data.status in ['pending', 'confirmed', 'dispatched', 'delivered', 'cancelled']
+          && (!('deliveryRider' in data) || (data.deliveryRider is string && data.deliveryRider.size() <= 120))
+          && (!('deliveryNote' in data) || (data.deliveryNote is string && data.deliveryNote.size() <= 240))
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(orderId) && isSignedIn() && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidDuvetOrder(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidDuvetOrder(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId) &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /aidApplications/{applicationId} {
+      function isValidAidApplication(data) {
+        return data.keys().hasAll([
+            'ownerId', 'applicantName', 'applicantPhone', 'familyHeadName', 'ward',
+            'villageOrEstate', 'householdSize', 'vulnerabilityCategory', 'situationSummary',
+            'evidenceUrl', 'evidenceDocumentType', 'evidenceCaption',
+            'duvetQuantityRequested', 'status', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'ownerId', 'applicantName', 'applicantEmail', 'applicantPhone', 'familyHeadName', 'ward',
+            'villageOrEstate', 'householdSize', 'vulnerabilityCategory', 'situationSummary',
+            'evidenceUrl', 'evidenceDocumentType', 'evidenceCaption',
+            'idCardUrl', 'birthCertsUrl', 'elderName', 'elderPhone',
+            'duvetQuantityRequested', 'status', 'reviewNote', 'approvalSentNote', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.ownerId)
+          && data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 100
+          && (!('applicantEmail' in data) || (data.applicantEmail is string && data.applicantEmail.size() <= 160))
+          && isValidPhone(data.applicantPhone)
+          && data.familyHeadName is string && data.familyHeadName.size() >= 2 && data.familyHeadName.size() <= 100
+          && data.ward is string && data.ward.size() >= 2 && data.ward.size() <= 80
+          && data.villageOrEstate is string && data.villageOrEstate.size() >= 2 && data.villageOrEstate.size() <= 140
+          && data.householdSize is number && data.householdSize >= 1 && data.householdSize <= 25
+          && data.vulnerabilityCategory in ['elderly', 'single_parent', 'disability', 'flood_displaced', 'orphan_care']
+          && data.situationSummary is string && data.situationSummary.size() >= 20 && data.situationSummary.size() <= 1200
+          && data.evidenceUrl is string && data.evidenceUrl.size() >= 5 && data.evidenceUrl.size() <= 500
+          && data.evidenceDocumentType in ['household_photo', 'chief_letter', 'clinic_or_school_note']
+          && data.evidenceCaption is string && data.evidenceCaption.size() >= 5 && data.evidenceCaption.size() <= 300
+          && (!('idCardUrl' in data) || (data.idCardUrl is string && data.idCardUrl.size() >= 5 && data.idCardUrl.size() <= 500))
+          && (!('birthCertsUrl' in data) || (data.birthCertsUrl is string && data.birthCertsUrl.size() >= 5 && data.birthCertsUrl.size() <= 500))
+          && (!('elderName' in data) || (data.elderName is string && data.elderName.size() >= 2 && data.elderName.size() <= 100))
+          && (!('elderPhone' in data) || isValidPhone(data.elderPhone))
+          && data.duvetQuantityRequested is number && data.duvetQuantityRequested >= 1 && data.duvetQuantityRequested <= 6
+          && data.status in ['submitted', 'under_review', 'approved', 'dispatched', 'declined']
+          && (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 400))
+          && (!('approvalSentNote' in data) || (data.approvalSentNote is string && data.approvalSentNote.size() <= 240))
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(applicationId) && isSignedIn() && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(applicationId)
+        && isValidAidApplication(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'submitted'
+        && !('reviewNote' in incoming())
+        && !('approvalSentNote' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(applicationId)
+        && isValidAidApplication(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'approvalSentNote', 'updatedAt'])
+          ) ||
+          (
+            isOwner(existing().ownerId) &&
+            existing().status == 'submitted' &&
+            incoming().status == 'submitted' &&
+            !('reviewNote' in incoming()) &&
+            !('approvalSentNote' in incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'situationSummary', 'evidenceUrl', 'evidenceCaption', 'evidenceDocumentType',
+              'idCardUrl', 'birthCertsUrl', 'elderName', 'elderPhone', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(applicationId);
+    }
+
+    match /notifications/{notificationId} {
+      function isValidSiteNotification(data) {
+        return data.keys().hasAll(['id', 'actorUid', 'message', 'kind', 'createdAt'])
+          && data.keys().hasOnly(['id', 'actorUid', 'message', 'kind', 'createdAt'])
+          && isValidId(data.id)
+          && isValidId(data.actorUid)
+          && data.message is string && data.message.size() >= 4 && data.message.size() <= 220
+          && data.kind in ['event', 'duvet', 'price', 'subscription', 'application', 'member', 'order', 'issue']
+          && data.createdAt is timestamp;
+      }
+
+      allow get: if isValidId(notificationId);
+      allow list: if true;
+      allow create: if isVerifiedUser()
+        && isValidId(notificationId)
+        && isValidSiteNotification(incoming())
+        && incoming().id == notificationId
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    match /news/{newsId} {
+      function isValidNewsItem(data) {
+        return data.keys().hasAll([
+            'id', 'title', 'category', 'summary', 'content', 'sourceLabel',
+            'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'title', 'category', 'summary', 'content', 'sourceLabel',
+            'imageUrl', 'externalLinks', 'timeAgoText', 'featured', 'likeCount',
+            'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.id)
+          && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+          && data.category in ['Community', 'Development', 'Education & Bursary', 'County Assembly', 'Agriculture & Trade', 'Civic Outreach']
+          && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 400
+          && data.content is string && data.content.size() >= 20 && data.content.size() <= 5000
+          && data.sourceLabel is string && data.sourceLabel.size() >= 2 && data.sourceLabel.size() <= 80
+          && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+          && (!('externalLinks' in data) || (data.externalLinks is list && data.externalLinks.size() <= 8))
+          && (!('timeAgoText' in data) || (data.timeAgoText is string && data.timeAgoText.size() <= 40))
+          && (!('featured' in data) || data.featured is bool)
+          && (!('likeCount' in data) || (data.likeCount is number && data.likeCount >= 0 && data.likeCount <= 1000000))
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(newsId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(newsId)
+        && isValidNewsItem(incoming())
+        && incoming().id == newsId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if (
+        isAdmin()
+        && isValidId(newsId)
+        && isValidNewsItem(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+      ) || (
+        isValidId(newsId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['likeCount'])
+        && incoming().likeCount is number
+        && incoming().likeCount >= 0
+        && incoming().likeCount <= 1000000
+      );
+      allow delete: if isAdmin() && isValidId(newsId);
+    }
+
+    match /areaButtons/{areaId} {
+      allow get: if isValidId(areaId);
+      allow list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(areaId)
+        && incoming().keys().hasAll(['id', 'label', 'filterValue', 'order', 'active', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'label', 'filterValue', 'order', 'active', 'createdAt', 'updatedAt'])
+        && incoming().id == areaId
+        && incoming().label is string && incoming().label.size() >= 1 && incoming().label.size() <= 80
+        && incoming().filterValue is string && incoming().filterValue.size() >= 1 && incoming().filterValue.size() <= 140
+        && incoming().order is number && incoming().order >= 0 && incoming().order <= 1000
+        && incoming().active is bool
+        && incoming().updatedAt == request.time
+        && (resource == null
+          ? incoming().createdAt == request.time
+          : (incoming().id == existing().id && incoming().createdAt == existing().createdAt));
+      allow delete: if isAdmin() && isValidId(areaId);
+    }
+
+    match /villages/{villageId} {
+      allow get: if isValidId(villageId);
+      allow list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(villageId)
+        && incoming().keys().hasAll(['id', 'name', 'order', 'active', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'name', 'order', 'active', 'createdAt', 'updatedAt'])
+        && incoming().id == villageId
+        && incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 80
+        && incoming().order is number && incoming().order >= 0 && incoming().order <= 1000
+        && incoming().active is bool
+        && incoming().updatedAt == request.time
+        && (resource == null
+          ? incoming().createdAt == request.time
+          : (incoming().id == existing().id && incoming().createdAt == existing().createdAt));
+      allow delete: if isAdmin() && isValidId(villageId);
+    }
+
+    match /eventTypes/{typeId} {
+      allow get: if isValidId(typeId);
+      allow list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(typeId)
+        && incoming().keys().hasAll(['id', 'name', 'order', 'active', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'name', 'legacyKey', 'order', 'active', 'createdAt', 'updatedAt'])
+        && incoming().id == typeId
+        && incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 80
+        && (!('legacyKey' in incoming()) || (incoming().legacyKey is string && incoming().legacyKey.size() <= 80))
+        && incoming().order is number && incoming().order >= 0 && incoming().order <= 1000
+        && incoming().active is bool
+        && incoming().updatedAt == request.time
+        && (resource == null
+          ? incoming().createdAt == request.time
+          : (incoming().id == existing().id && incoming().createdAt == existing().createdAt));
+      allow delete: if isAdmin() && isValidId(typeId);
+    }
+
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(settingId)
+        && incoming().id == settingId
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll([
+          'id', 'headingTop', 'headingHighlight', 'subtitle',
+          'nameLabel', 'namePlaceholder', 'emailLabel', 'emailPlaceholder',
+          'phoneLabel', 'phonePlaceholder', 'villageLabel', 'reachPrompt',
+          'smsLabel', 'whatsappLabel', 'eventsLabel', 'submitLabel',
+          'successTitle', 'successSignature', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'id', 'headingTop', 'headingHighlight', 'subtitle',
+          'nameLabel', 'namePlaceholder', 'emailLabel', 'emailPlaceholder',
+          'phoneLabel', 'phonePlaceholder', 'villageLabel', 'reachPrompt',
+          'smsLabel', 'whatsappLabel', 'eventsLabel', 'submitLabel',
+          'successTitle', 'successSignature', 'updatedAt'
+        ])
+        && incoming().headingTop is string && incoming().headingTop.size() >= 1 && incoming().headingTop.size() <= 80
+        && incoming().headingHighlight is string && incoming().headingHighlight.size() >= 1 && incoming().headingHighlight.size() <= 80
+        && incoming().subtitle is string && incoming().subtitle.size() >= 1 && incoming().subtitle.size() <= 200
+        && incoming().submitLabel is string && incoming().submitLabel.size() >= 1 && incoming().submitLabel.size() <= 60;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    match /siteContent/{contentId} {
+      allow get: if isValidId(contentId);
+      allow list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(contentId)
+        && incoming().id == contentId
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll([
+          'id', 'heroEyebrow', 'heroLeader', 'heroRegion', 'heroTitle', 'heroSubtitle',
+          'heroSubscribeLabel', 'heroAidLabel', 'storeEyebrow', 'storeTitle', 'storeSubtitle',
+          'storyEyebrow', 'storyTitle', 'storyBody', 'integrityTitle', 'integrityBody',
+          'step1Title', 'step1Body', 'step2Title', 'step2Body', 'step3Title', 'step3Body', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'id', 'heroEyebrow', 'heroLeader', 'heroRegion', 'heroTitle', 'heroSubtitle',
+          'heroSubscribeLabel', 'heroAidLabel', 'storeEyebrow', 'storeTitle', 'storeSubtitle',
+          'storyEyebrow', 'storyTitle', 'storyBody', 'integrityTitle', 'integrityBody',
+          'step1Title', 'step1Body', 'step2Title', 'step2Body', 'step3Title', 'step3Body', 'updatedAt'
+        ])
+        && incoming().heroTitle is string && incoming().heroTitle.size() >= 1 && incoming().heroTitle.size() <= 160
+        && incoming().heroSubtitle is string && incoming().heroSubtitle.size() >= 1 && incoming().heroSubtitle.size() <= 400
+        && incoming().storeTitle is string && incoming().storeTitle.size() >= 1 && incoming().storeTitle.size() <= 160
+        && incoming().storyTitle is string && incoming().storyTitle.size() >= 1 && incoming().storyTitle.size() <= 160
+        && incoming().storyBody is string && incoming().storyBody.size() >= 1 && incoming().storyBody.size() <= 1000;
+      allow delete: if isAdmin() && isValidId(contentId);
+    }
+
+    match /contactIssues/{issueId} {
+      function isValidContactIssue(data) {
+        return data.keys().hasAll([
+            'id', 'ownerId', 'fullName', 'email', 'phoneNumber', 'ward',
+            'issueCategory', 'subject', 'description', 'status', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'ownerId', 'fullName', 'email', 'phoneNumber', 'ward',
+            'issueCategory', 'referenceCode', 'subject', 'description', 'status',
+            'adminNote', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.id)
+          && isValidId(data.ownerId)
+          && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+          && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+          && isValidPhone(data.phoneNumber)
+          && data.ward is string && data.ward.size() >= 2 && data.ward.size() <= 80
+          && data.issueCategory in [
+            'Order & Delivery Issue', 'Free Duvet Application',
+            'Event & SMS Alerts', 'Website Bug', 'General Inquiry'
+          ]
+          && (!('referenceCode' in data) || (data.referenceCode is string && data.referenceCode.size() <= 60))
+          && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 140
+          && data.description is string && data.description.size() >= 10 && data.description.size() <= 1500
+          && data.status in ['open', 'in_progress', 'resolved']
+          && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 400))
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(issueId) && isSignedIn() && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(issueId)
+        && isValidContactIssue(incoming())
+        && incoming().id == issueId
+        && incoming().status == 'open'
+        && !('adminNote' in incoming())
+        && (
+          (isSignedIn() && incoming().ownerId == request.auth.uid) ||
+          (!isSignedIn() && incoming().ownerId.matches('^guest_[a-zA-Z0-9_-]+$'))
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(issueId)
+        && isValidContactIssue(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(issueId);
+    }
+
+    match /pollVotes/{voteId} {
+      function isValidPollVote(data) {
+        return data.keys().hasAll(['id', 'ownerId', 'choice', 'createdAt'])
+          && data.keys().hasOnly(['id', 'ownerId', 'choice', 'voterName', 'createdAt'])
+          && isValidId(data.id)
+          && isValidId(data.ownerId)
+          && data.choice in ['yes', 'no']
+          && (!('voterName' in data) || (data.voterName is string && data.voterName.size() <= 100))
+          && data.createdAt is timestamp;
+      }
+
+      allow get: if isValidId(voteId) && isSignedIn() && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(voteId)
+        && isValidPollVote(incoming())
+        && incoming().id == voteId
+        && (
+          (isSignedIn() && incoming().ownerId == request.auth.uid) ||
+          (!isSignedIn() && incoming().ownerId.matches('^guest_[a-zA-Z0-9_-]+$'))
+        )
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(voteId);
+    }
+
+    match /adminCredentials/{credId} {
+      function isValidAdminCredential(data) {
+        return data.keys().hasAll([
+            'id', 'usernameMode', 'encryptedUsername', 'encryptedPassword',
+            'usernameHash', 'passwordHash', 'encryptionCipher', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'usernameMode', 'encryptedUsername', 'encryptedPassword',
+            'usernameHash', 'passwordHash', 'encryptionCipher', 'updatedBy', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.id)
+          && data.usernameMode in ['any', 'custom']
+          && data.encryptedUsername is string && data.encryptedUsername.size() >= 10 && data.encryptedUsername.size() <= 500
+          && data.encryptedPassword is string && data.encryptedPassword.size() >= 10 && data.encryptedPassword.size() <= 500
+          && data.usernameHash is string && data.usernameHash.size() >= 4 && data.usernameHash.size() <= 300
+          && data.passwordHash is string && data.passwordHash.size() >= 20 && data.passwordHash.size() <= 300
+          && data.encryptionCipher is string && data.encryptionCipher.size() >= 3 && data.encryptionCipher.size() <= 80
+          && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160))
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(credId)
+        && isValidAdminCredential(incoming())
+        && incoming().id == credId
+        && incoming().updatedAt == request.time
+        && (resource == null
+          ? incoming().createdAt == request.time
+          : (incoming().id == existing().id && incoming().createdAt == existing().createdAt));
+      allow delete: if false;
+    }
+
+    match /newsConfig/{configId} {
+      function isValidNewsConfig(data) {
+        return data.keys().hasAll([
+            'id', 'cardLayout', 'cardCorners', 'showImages', 'showCategoryBadge',
+            'showSourceLabel', 'showTimeTag', 'accentHex', 'forcedTrendingNewsId', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'cardLayout', 'cardCorners', 'showImages', 'showCategoryBadge',
+            'showSourceLabel', 'showTimeTag', 'accentHex', 'forcedTrendingNewsId', 'updatedAt'
+          ])
+          && isValidId(data.id)
+          && data.cardLayout in ['grid', 'compact', 'editorial']
+          && data.cardCorners in ['soft', 'rounded', 'sharp']
+          && data.showImages is bool
+          && data.showCategoryBadge is bool
+          && data.showSourceLabel is bool
+          && data.showTimeTag is bool
+          && data.accentHex is string && data.accentHex.size() >= 4 && data.accentHex.size() <= 16
+          && data.forcedTrendingNewsId is string && data.forcedTrendingNewsId.size() <= 128
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(configId)
+        && isValidNewsConfig(incoming())
+        && incoming().id == configId
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    match /formConfigs/{formId} {
+      function isShortText(val, maxLen) {
+        return val is string && val.size() >= 1 && val.size() <= maxLen;
+      }
+
+      function isValidAidFormConfig(data) {
+        return data.keys().hasAll([
+            'id', 'formTitle', 'nameLabel', 'namePlaceholder', 'phoneLabel', 'phonePlaceholder',
+            'familyHeadLabel', 'familyHeadPlaceholder', 'wardLabel', 'villageLabel', 'villagePlaceholder',
+            'householdSizeLabel', 'duvetsNeededLabel', 'elderSectionTitle', 'elderNameLabel',
+            'elderNamePlaceholder', 'elderPhoneLabel', 'elderPhonePlaceholder', 'categoryLabel',
+            'summaryLabel', 'summaryPlaceholder', 'docsSectionTitle', 'idCardUploadTitle',
+            'birthCertsUploadTitle', 'proofTypeLabel', 'proofCaptionLabel', 'proofCaptionPlaceholder',
+            'proofUploadTitle', 'submitButtonLabel', 'signInButtonLabel', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'formTitle', 'nameLabel', 'namePlaceholder', 'phoneLabel', 'phonePlaceholder',
+            'familyHeadLabel', 'familyHeadPlaceholder', 'wardLabel', 'villageLabel', 'villagePlaceholder',
+            'householdSizeLabel', 'duvetsNeededLabel', 'elderSectionTitle', 'elderNameLabel',
+            'elderNamePlaceholder', 'elderPhoneLabel', 'elderPhonePlaceholder', 'categoryLabel',
+            'summaryLabel', 'summaryPlaceholder', 'docsSectionTitle', 'idCardUploadTitle',
+            'birthCertsUploadTitle', 'proofTypeLabel', 'proofCaptionLabel', 'proofCaptionPlaceholder',
+            'proofUploadTitle', 'submitButtonLabel', 'signInButtonLabel', 'updatedAt'
+          ])
+          && data.id == 'aidForm'
+          && isShortText(data.formTitle, 120)
+          && isShortText(data.nameLabel, 100)
+          && isShortText(data.namePlaceholder, 120)
+          && isShortText(data.phoneLabel, 100)
+          && isShortText(data.phonePlaceholder, 100)
+          && isShortText(data.familyHeadLabel, 100)
+          && isShortText(data.familyHeadPlaceholder, 120)
+          && isShortText(data.wardLabel, 100)
+          && isShortText(data.villageLabel, 100)
+          && isShortText(data.villagePlaceholder, 120)
+          && isShortText(data.householdSizeLabel, 100)
+          && isShortText(data.duvetsNeededLabel, 100)
+          && isShortText(data.elderSectionTitle, 120)
+          && isShortText(data.elderNameLabel, 100)
+          && isShortText(data.elderNamePlaceholder, 120)
+          && isShortText(data.elderPhoneLabel, 100)
+          && isShortText(data.elderPhonePlaceholder, 100)
+          && isShortText(data.categoryLabel, 100)
+          && isShortText(data.summaryLabel, 120)
+          && isShortText(data.summaryPlaceholder, 240)
+          && isShortText(data.docsSectionTitle, 120)
+          && isShortText(data.idCardUploadTitle, 100)
+          && isShortText(data.birthCertsUploadTitle, 100)
+          && isShortText(data.proofTypeLabel, 100)
+          && isShortText(data.proofCaptionLabel, 120)
+          && isShortText(data.proofCaptionPlaceholder, 140)
+          && isShortText(data.proofUploadTitle, 120)
+          && isShortText(data.submitButtonLabel, 80)
+          && isShortText(data.signInButtonLabel, 80)
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidGiftFormConfig(data) {
+        return data.keys().hasAll([
+            'id', 'badgeText', 'formTitle', 'nameLabel', 'namePlaceholder', 'phoneLabel',
+            'phonePlaceholder', 'wardLabel', 'qtyLabel', 'duvetNameLabel', 'duvetNamePlaceholder',
+            'sizeLabel', 'warmthLabel', 'photoUploadLabel', 'noteLabel', 'notePlaceholder',
+            'submitButtonLabel', 'signInButtonLabel', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'badgeText', 'formTitle', 'nameLabel', 'namePlaceholder', 'phoneLabel',
+            'phonePlaceholder', 'wardLabel', 'qtyLabel', 'duvetNameLabel', 'duvetNamePlaceholder',
+            'sizeLabel', 'warmthLabel', 'photoUploadLabel', 'noteLabel', 'notePlaceholder',
+            'submitButtonLabel', 'signInButtonLabel', 'updatedAt'
+          ])
+          && data.id == 'giftForm'
+          && isShortText(data.badgeText, 120)
+          && isShortText(data.formTitle, 120)
+          && isShortText(data.nameLabel, 100)
+          && isShortText(data.namePlaceholder, 100)
+          && isShortText(data.phoneLabel, 100)
+          && isShortText(data.phonePlaceholder, 100)
+          && isShortText(data.wardLabel, 100)
+          && isShortText(data.qtyLabel, 100)
+          && isShortText(data.duvetNameLabel, 100)
+          && isShortText(data.duvetNamePlaceholder, 140)
+          && isShortText(data.sizeLabel, 80)
+          && isShortText(data.warmthLabel, 80)
+          && isShortText(data.photoUploadLabel, 100)
+          && isShortText(data.noteLabel, 100)
+          && isShortText(data.notePlaceholder, 160)
+          && isShortText(data.submitButtonLabel, 100)
+          && isShortText(data.signInButtonLabel, 100)
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidContactFormConfig(data) {
+        return data.keys().hasAll([
+            'id', 'bannerTitle', 'bannerSubtitle', 'formTitle', 'formSubtitle',
+            'nameLabel', 'namePlaceholder', 'phoneLabel', 'phonePlaceholder',
+            'emailLabel', 'emailPlaceholder', 'wardLabel', 'categoryLabel',
+            'refLabel', 'refPlaceholder', 'subjectLabel', 'subjectPlaceholder',
+            'descriptionLabel', 'descriptionPlaceholder', 'submitButtonLabel', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'bannerTitle', 'bannerSubtitle', 'formTitle', 'formSubtitle',
+            'nameLabel', 'namePlaceholder', 'phoneLabel', 'phonePlaceholder',
+            'emailLabel', 'emailPlaceholder', 'wardLabel', 'categoryLabel',
+            'refLabel', 'refPlaceholder', 'subjectLabel', 'subjectPlaceholder',
+            'descriptionLabel', 'descriptionPlaceholder', 'submitButtonLabel', 'updatedAt'
+          ])
+          && data.id == 'contactForm'
+          && isShortText(data.bannerTitle, 100)
+          && isShortText(data.bannerSubtitle, 280)
+          && isShortText(data.formTitle, 120)
+          && isShortText(data.formSubtitle, 240)
+          && isShortText(data.nameLabel, 100)
+          && isShortText(data.namePlaceholder, 100)
+          && isShortText(data.phoneLabel, 100)
+          && isShortText(data.phonePlaceholder, 100)
+          && isShortText(data.emailLabel, 100)
+          && isShortText(data.emailPlaceholder, 100)
+          && isShortText(data.wardLabel, 100)
+          && isShortText(data.categoryLabel, 100)
+          && isShortText(data.refLabel, 100)
+          && isShortText(data.refPlaceholder, 100)
+          && isShortText(data.subjectLabel, 100)
+          && isShortText(data.subjectPlaceholder, 140)
+          && isShortText(data.descriptionLabel, 100)
+          && isShortText(data.descriptionPlaceholder, 240)
+          && isShortText(data.submitButtonLabel, 80)
+          && data.updatedAt is timestamp;
+      }
+
+      function isValidCheckoutFormConfig(data) {
+        return data.keys().hasAll([
+            'id', 'drawerTitle', 'formTitle', 'nameLabel', 'namePlaceholder',
+            'phoneLabel', 'phonePlaceholder', 'wardLabel', 'addressLabel', 'addressPlaceholder',
+            'paymentPrompt', 'mpesaLabel', 'codLabel', 'submitButtonLabel', 'signInButtonLabel', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'drawerTitle', 'formTitle', 'nameLabel', 'namePlaceholder',
+            'phoneLabel', 'phonePlaceholder', 'wardLabel', 'addressLabel', 'addressPlaceholder',
+            'paymentPrompt', 'mpesaLabel', 'codLabel', 'submitButtonLabel', 'signInButtonLabel', 'updatedAt'
+          ])
+          && data.id == 'checkoutForm'
+          && isShortText(data.drawerTitle, 100)
+          && isShortText(data.formTitle, 120)
+          && isShortText(data.nameLabel, 100)
+          && isShortText(data.namePlaceholder, 100)
+          && isShortText(data.phoneLabel, 100)
+          && isShortText(data.phonePlaceholder, 100)
+          && isShortText(data.wardLabel, 100)
+          && isShortText(data.addressLabel, 120)
+          && isShortText(data.addressPlaceholder, 160)
+          && isShortText(data.paymentPrompt, 120)
+          && isShortText(data.mpesaLabel, 60)
+          && isShortText(data.codLabel, 60)
+          && isShortText(data.submitButtonLabel, 80)
+          && isShortText(data.signInButtonLabel, 80)
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(formId);
+      allow list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(formId)
+        && incoming().id == formId
+        && incoming().updatedAt == request.time
+        && (
+          (formId == 'aidForm' && isValidAidFormConfig(incoming())) ||
+          (formId == 'giftForm' && isValidGiftFormConfig(incoming())) ||
+          (formId == 'contactForm' && isValidContactFormConfig(incoming())) ||
+          (formId == 'checkoutForm' && isValidCheckoutFormConfig(incoming()))
+        );
+      allow delete: if isAdmin() && isValidId(formId);
+    }
+  }
+}

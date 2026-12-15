@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    overflow-x: clip;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Remove up/down/left/right scrollbar arrows everywhere */
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes eduve-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-eduve-marquee {
+  display: flex;
+  width: max-content;
+  animation: eduve-marquee 72s linear infinite;
+}
+
+.animate-eduve-marquee:hover {
+  animation-play-state: paused;
+}
+
+.eduve-red-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.eduve-red-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.eduve-red-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ef2331 0%, #b91c1c 100%);
+  border-radius: 9999px;
+}
+
+/* Smartphone / mobile device preview: hide scrollbar tracks/arrows for native touch feel */
+@media (max-width: 767px) {
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-eduve-marquee {
+    animation: none;
+  }
+}
